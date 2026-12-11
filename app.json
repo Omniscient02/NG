@@ -26,10 +26,18 @@
       "expo-router",
       "expo-image",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "NatureGuard нужна камера, чтобы узнавать растения.",
+          "recordAudioAndroid": false,
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-image-picker",
         {
-          "photosPermission": "NatureGuard нужен доступ к галерее, чтобы выбрать фото или видео растения.",
-          "cameraPermission": "NatureGuard нужна камера, чтобы сфотографировать или снять растение.",
+          "photosPermission": "NatureGuard нужен доступ к галерее, чтобы выбрать фото растения.",
+          "cameraPermission": false,
           "microphonePermission": false
         }
       ]

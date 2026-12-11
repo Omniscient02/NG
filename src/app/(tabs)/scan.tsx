@@ -1,71 +1,135 @@
-import { Image } from "expo-image";
-import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { CameraView, useCameraPermissions } from "expo-camera";
+import { useIsFocused } from "expo-router";
+import { useRef, useState } from "react";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/Button";
 import { InfoCard } from "@/components/InfoCard";
-import { Screen } from "@/components/Screen";
-import { Title } from "@/components/Title";
+import { ResultCard } from "@/components/ResultCard";
 import { colors, radius, space } from "@/constants/theme";
+import { useLiveRecognition } from "@/hooks/useLiveRecognition";
 import { t } from "@/i18n";
-import { pickMedia, type PickedMedia, type PickMode } from "@/lib/pickMedia";
+import { pickPhotoFromGallery } from "@/lib/pickMedia";
 
 /**
  * 📷 Экран «Узнать растение».
- * Можно сфотографировать, снять видео или выбрать из галереи.
- * Само распознавание подключим позже — и честно об этом пишем.
+ * Камера включается сразу. Раз в 3 секунды приложение само делает снимок
+ * и спрашивает ИИ, что за растение. Как узнало — показывает плашку с ответом.
  */
 export default function ScanScreen() {
-  // useState — «память» экрана: тут хранится выбранное фото или видео.
-  const [media, setMedia] = useState<PickedMedia | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [permission, requestPermission] = useCameraPermissions();
+  const camera = useRef<CameraView>(null);
+  // Камера работает, только пока эта вкладка открыта, — бережём батарейку.
+  const isOpen = useIsFocused();
+  const cameraOn = isOpen && Boolean(permission?.granted);
 
-  async function choose(mode: PickMode) {
-    setError(null);
+  const { phase, best, busy, restart, checkPhoto } = useLiveRecognition(camera, cameraOn);
+  const [galleryError, setGalleryError] = useState<string | null>(null);
+
+  async function chooseFromGallery() {
+    setGalleryError(null);
     try {
-      const picked = await pickMedia(mode);
-      if (picked) setMedia(picked);
+      const uri = await pickPhotoFromGallery();
+      if (uri) await checkPhoto(uri);
     } catch {
-      setError(t.scan.noPermission);
+      setGalleryError(t.scan.noPermission);
     }
   }
 
+  // Ещё не знаем, есть ли разрешение на камеру.
+  if (!permission) {
+    return <View style={styles.page} />;
+  }
+
+  // Разрешения нет — просим его.
+  if (!permission.granted) {
+    return (
+      <SafeAreaView style={[styles.page, styles.padded]}>
+        <InfoCard emoji="📷" title={t.scan.allowTitle} text={t.scan.allowText}>
+          <Button title={t.scan.allowButton} onPress={requestPermission} />
+        </InfoCard>
+      </SafeAreaView>
+    );
+  }
+
   return (
-    <Screen>
-      <Title>{t.scan.title}</Title>
-      <Text style={styles.text}>{t.scan.text}</Text>
+    <View style={styles.page}>
+      {cameraOn ? <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" /> : null}
 
-      <Button title={`📸 ${t.scan.takePhoto}`} onPress={() => choose("photo")} />
-      <Button title={`🎬 ${t.scan.recordVideo}`} onPress={() => choose("video")} />
-      <Button title={`🖼️ ${t.scan.pickFromGallery}`} look="soft" onPress={() => choose("gallery")} />
-
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-
-      {media ? (
-        <View style={styles.preview}>
-          {media.type === "photo" ? (
-            <Image source={{ uri: media.uri }} style={styles.image} contentFit="cover" />
-          ) : (
-            <Text style={styles.video}>🎬 {t.scan.videoChosen}</Text>
-          )}
-          <InfoCard emoji="🛠️" title={t.scan.notReadyTitle} text={t.scan.notReadyText} />
+      <SafeAreaView style={styles.overlay} edges={["top"]}>
+        {/* Подсказка сверху */}
+        <View style={styles.hint}>
+          {busy ? <ActivityIndicator color={colors.white} /> : null}
+          <Text style={styles.hintText}>
+            {phase === "found" ? t.scan.done : busy ? t.scan.checking : t.scan.hint}
+          </Text>
         </View>
-      ) : null}
-    </Screen>
+
+        {/* Плашка снизу: что получилось */}
+        <View style={styles.bottom}>
+          {phase === "off" ? (
+            <InfoCard emoji="🛠️" title={t.scan.notReadyTitle} text={t.scan.notReadyText} />
+          ) : null}
+
+          {phase === "found" && best ? (
+            <>
+              <ResultCard candidate={best} sure />
+              <Button title={t.scan.tryAgain} look="soft" onPress={restart} />
+            </>
+          ) : null}
+
+          {phase === "looking" && best ? (
+            <>
+              <ResultCard candidate={best} sure={false} />
+              <Text style={styles.status}>{t.scan.keepLooking}</Text>
+            </>
+          ) : null}
+
+          {phase === "gave_up" ? (
+            <>
+              {best ? <ResultCard candidate={best} sure={false} /> : null}
+              <InfoCard emoji="🤔" title={t.scan.gaveUpTitle} text={t.scan.gaveUpText}>
+                <Button title={t.scan.tryAgain} onPress={restart} />
+              </InfoCard>
+            </>
+          ) : null}
+
+          {phase === "error" ? (
+            <InfoCard emoji="📡" title={t.scan.errorTitle} text={t.scan.errorText}>
+              <Button title={t.scan.tryAgain} onPress={restart} />
+            </InfoCard>
+          ) : null}
+
+          {galleryError ? <Text style={styles.status}>{galleryError}</Text> : null}
+          <Button title={`🖼️ ${t.scan.fromGallery}`} look="soft" onPress={chooseFromGallery} />
+        </View>
+      </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  text: { fontSize: 15, lineHeight: 22, color: colors.textSoft },
-  error: { color: colors.warning, fontSize: 15 },
-  preview: { gap: space.m },
-  image: { width: "100%", aspectRatio: 1, borderRadius: radius.l },
-  video: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: colors.greenDark,
-    backgroundColor: colors.greenLight,
+  page: { flex: 1, backgroundColor: colors.greenDark },
+  padded: { padding: space.l, justifyContent: "center", backgroundColor: colors.background },
+  overlay: { flex: 1, justifyContent: "space-between", padding: space.m },
+  hint: {
+    flexDirection: "row",
+    alignSelf: "center",
+    alignItems: "center",
+    gap: space.s,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    paddingVertical: space.s,
+    paddingHorizontal: space.m,
     borderRadius: radius.l,
-    padding: space.l,
+  },
+  hintText: { color: colors.white, fontSize: 15, fontWeight: "600" },
+  bottom: { gap: space.s },
+  status: {
+    color: colors.white,
     textAlign: "center",
+    fontSize: 14,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    borderRadius: radius.m,
+    padding: space.s,
   },
 });
