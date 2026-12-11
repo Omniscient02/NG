@@ -1,9 +1,4 @@
-import type { Locale } from "@/config/site";
-import { ru, type Dictionary } from "./ru";
+import { ru } from "./ru";
 
-const dictionaries: Record<Locale, Dictionary> = { ru };
-
-/** Возвращает тексты интерфейса для выбранного языка. */
-export function getDictionary(locale: Locale = "ru"): Dictionary {
-  return dictionaries[locale];
-}
+/** Тексты для текущего языка. Пока язык один — русский. */
+export const t = ru;
