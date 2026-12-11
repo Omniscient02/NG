@@ -1,55 +1,57 @@
 import { Tabs } from "expo-router";
-import { Text } from "react-native";
-import { colors } from "@/constants/theme";
+import { StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Icon, type IconName } from "@/components/Icon";
+import { colors, fonts } from "@/constants/theme";
 import { t } from "@/i18n";
 
-/** Маленькая иконка-эмодзи для вкладки. Бледнеет, если вкладка не выбрана. */
-function TabIcon({ emoji, focused }: { emoji: string; focused: boolean }) {
-  return <Text style={{ fontSize: 22, opacity: focused ? 1 : 0.5 }}>{emoji}</Text>;
+/** Иконка вкладки. У выбранной вкладки — светло-зелёная «таблетка» сзади, как в макете. */
+function TabIcon({ name, focused }: { name: IconName; focused: boolean }) {
+  return (
+    <View style={[styles.pill, focused && styles.pillActive]}>
+      <Icon name={name} size={20} color={focused ? colors.accent : colors.muted} />
+    </View>
+  );
 }
 
 /**
- * 📱 Нижнее меню с четырьмя вкладками.
- * Каждая вкладка — это файл в этой же папке: index, catalog, scan, favorites.
+ * 📱 Нижнее меню из пяти вкладок.
+ * Каждая вкладка — это файл в этой же папке: index, identify, catalog, favorites, profile.
  */
 export default function TabsLayout() {
+  // Учитываем «полоску» внизу у iPhone, чтобы меню не залезало под неё.
+  const insets = useSafeAreaInsets();
+  const tab = (title: string, icon: IconName) => ({
+    title,
+    tabBarIcon: ({ focused }: { focused: boolean }) => <TabIcon name={icon} focused={focused} />,
+  });
+
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.green,
-        tabBarInactiveTintColor: colors.textSoft,
-        tabBarStyle: { backgroundColor: colors.white, borderTopColor: colors.border },
+        tabBarActiveTintColor: colors.accent,
+        tabBarInactiveTintColor: colors.muted,
+        tabBarLabelStyle: { fontFamily: fonts.bodyMedium, fontSize: 12 },
+        tabBarStyle: {
+          backgroundColor: colors.surface,
+          borderTopColor: colors.line,
+          height: 66 + insets.bottom,
+          paddingTop: 6,
+          paddingBottom: insets.bottom + 6,
+        },
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: t.tabs.home,
-          tabBarIcon: ({ focused }) => <TabIcon emoji="🏡" focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="catalog"
-        options={{
-          title: t.tabs.catalog,
-          tabBarIcon: ({ focused }) => <TabIcon emoji="🌿" focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="scan"
-        options={{
-          title: t.tabs.scan,
-          tabBarIcon: ({ focused }) => <TabIcon emoji="📷" focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="favorites"
-        options={{
-          title: t.tabs.favorites,
-          tabBarIcon: ({ focused }) => <TabIcon emoji="💚" focused={focused} />,
-        }}
-      />
+      <Tabs.Screen name="index" options={tab(t.tabs.home, "home")} />
+      <Tabs.Screen name="identify" options={tab(t.tabs.identify, "scan")} />
+      <Tabs.Screen name="catalog" options={tab(t.tabs.catalog, "book")} />
+      <Tabs.Screen name="favorites" options={tab(t.tabs.favorites, "heart")} />
+      <Tabs.Screen name="profile" options={tab(t.tabs.profile, "user")} />
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  pill: { width: 48, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  pillActive: { backgroundColor: colors.soft },
+});

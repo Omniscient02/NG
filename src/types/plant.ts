@@ -30,13 +30,23 @@ export type ConservationStatus = {
   source: Source;
 };
 
-/** Фотография растения. Чужие фото — только с автором и лицензией. */
+/**
+ * Фотография растения.
+ * Настоящее фото этого вида — только с автором и лицензией.
+ * Если это просто красивая картинка «для настроения», ставим illustrative: true,
+ * и приложение подпишет её как иллюстрацию.
+ */
 export type PlantPhoto = {
-  uri: string;
-  author: string;
-  license: string; // например "CC BY-SA 4.0"
+  /** Картинка из папки assets (через require) или ссылка из интернета. */
+  source: number | { uri: string };
+  illustrative: boolean;
+  author?: string;
+  license?: string; // например "CC BY-SA 4.0"
   sourceUrl?: string;
 };
+
+/** Группа растений — для фильтра в каталоге. */
+export type PlantGroup = "flowers" | "trees" | "herbs" | "other";
 
 export type Plant = {
   id: string; // короткое имя латиницей, например "tulipa-greigii"
@@ -44,6 +54,11 @@ export type Plant = {
   nameKk?: string;
   scientificName: string; // латинское название
   family?: string; // семейство
+  group: PlantGroup;
+  /** Регион для фильтра в каталоге. */
+  region: string;
+  /** true — демонстрационная запись из макета, сведения не проверены. */
+  isDemo: boolean;
 
   photo?: PlantPhoto; // главное фото
   morePhotos?: PlantPhoto[];

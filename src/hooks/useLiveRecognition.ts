@@ -26,7 +26,8 @@ export type Phase = "off" | "looking" | "found" | "gave_up" | "error";
  */
 export function useLiveRecognition(camera: RefObject<CameraView | null>, active: boolean) {
   const [phase, setPhase] = useState<Phase>(isRecognitionReady() ? "looking" : "off");
-  const [best, setBest] = useState<Candidate | null>(null); // лучший вариант на сейчас
+  // Варианты из самой удачной попытки: первый — самый вероятный.
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [busy, setBusy] = useState(false); // отправляем снимок прямо сейчас
   const [tick, setTick] = useState(0); // счётчик снимков, чтобы таймер запускался снова
   const tries = useRef(0);
@@ -35,24 +36,25 @@ export function useLiveRecognition(camera: RefObject<CameraView | null>, active:
   const restart = useCallback(() => {
     if (!isRecognitionReady()) return;
     tries.current = 0;
-    setBest(null);
+    setCandidates([]);
     setPhase("looking");
   }, []);
 
   /** Проверить одно фото (с камеры или из галереи). */
   const checkPhoto = useCallback(async (uri: string) => {
+    if (!isRecognitionReady()) return;
     setBusy(true);
     try {
       const result = await identifyPlant(uri);
-      const top = result.candidates[0] ?? null;
+      const top = result.candidates[0];
       tries.current += 1;
 
       if (top && top.score >= CONFIDENT_SCORE) {
-        setBest(top);
+        setCandidates(result.candidates);
         setPhase("found");
       } else {
-        // Не уверены: запоминаем лучший вариант, если он лучше прошлого.
-        setBest((old) => (top && (!old || top.score > old.score) ? top : old));
+        // Не уверены: оставляем самую удачную попытку.
+        setCandidates((old) => (top && (!old[0] || top.score > old[0].score) ? result.candidates : old));
         setPhase(tries.current >= MAX_TRIES ? "gave_up" : "looking");
       }
     } catch {
@@ -62,20 +64,26 @@ export function useLiveRecognition(camera: RefObject<CameraView | null>, active:
     }
   }, []);
 
+  /** Сделать снимок прямо сейчас (кнопка «Сделать снимок»). */
+  const snapNow = useCallback(async () => {
+    if (busy) return;
+    const photo = await camera.current
+      ?.takePictureAsync({ quality: 0.5, shutterSound: false })
+      .catch(() => null);
+    if (photo?.uri) await checkPhoto(photo.uri);
+  }, [busy, camera, checkPhoto]);
+
   // Таймер: если экран открыт и мы «смотрим», через 3 секунды делаем снимок.
   useEffect(() => {
     if (!active || phase !== "looking" || busy) return;
 
     const timer = setTimeout(async () => {
-      const photo = await camera.current
-        ?.takePictureAsync({ quality: 0.5, shutterSound: false })
-        .catch(() => null);
-      if (photo?.uri) await checkPhoto(photo.uri);
+      await snapNow();
       setTick((n) => n + 1); // даже если снимок не получился — попробуем снова
     }, SNAP_EVERY_MS);
 
     return () => clearTimeout(timer);
-  }, [active, phase, busy, tick, camera, checkPhoto]);
+  }, [active, phase, busy, tick, snapNow]);
 
-  return { phase, best, busy, restart, checkPhoto };
+  return { phase, candidates, busy, restart, checkPhoto, snapNow };
 }
