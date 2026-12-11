@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "NatureGuard",
+    "slug": "natureguard",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E8F3EA",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "kz.natureguard.app"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "NatureGuard нужен доступ к галерее, чтобы выбрать фото или видео растения.",
+          "cameraPermission": "NatureGuard нужна камера, чтобы сфотографировать или снять растение.",
+          "microphonePermission": false
+        }
+      ]
+    ],
+    "scheme": "natureguard",
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
